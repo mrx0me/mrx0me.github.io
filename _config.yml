@@ -12,6 +12,9 @@ collections:
     output: true
   certificat:
     output: true
+  vulnerabilities:
+    output: true
+    permalink: /vulnerabilities/:name/
 
 ##
 # Contact Channels configuration

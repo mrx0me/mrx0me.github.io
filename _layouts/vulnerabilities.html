@@ -1,0 +1,51 @@
+---
+layout: default
+---
+<section class="container mx-auto pb-10 pt-20 lg:pb-20 lg:pt-[90px]">
+  <div class="mb-10 max-w-3xl">
+    <h1 class="mb-4 text-3xl font-bold md:text-5xl">{{ page.title }}</h1>
+    <p class="text-lg text-neutral-700 dark:text-neutral-300">
+      Failles découvertes ou analysées, avec leur date, le produit concerné, les identifiants CVE éventuels et le lien vers l'article détaillé.
+    </p>
+  </div>
+
+  {% assign findings = site.vulnerabilities | sort: "date" | reverse %}
+  {% if findings.size > 0 %}
+  <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+    {% for finding in findings %}
+    <article class="rounded-lg border border-neutral-300 p-6 shadow-sm dark:border-neutral-700">
+      <div class="mb-3 flex flex-wrap gap-2 text-sm">
+        {% if finding.status %}
+        <span class="rounded-full bg-red-100 px-3 py-1 font-bold text-red-800 dark:bg-red-950 dark:text-red-300">{{ finding.status }}</span>
+        {% endif %}
+        {% if finding.product %}
+        <span class="rounded-full bg-neutral-100 px-3 py-1 dark:bg-neutral-800">{{ finding.product }}</span>
+        {% endif %}
+      </div>
+
+      <h2 class="mb-2 text-xl font-bold">
+        <a class="hover:underline" href="{{ finding.url | relative_url }}">{{ finding.title }}</a>
+      </h2>
+
+      {% if finding.date %}
+      <p class="mb-3 text-sm text-neutral-600 dark:text-neutral-400">{{ finding.date | date: "%-d %B %Y" }}</p>
+      {% endif %}
+
+      {% if finding.cve %}
+      <div class="mb-3 flex flex-wrap gap-2">
+        {% for cve in finding.cve %}
+        <span class="rounded bg-yellow-100 px-2 py-1 font-mono text-xs font-bold text-yellow-900 dark:bg-yellow-950 dark:text-yellow-200">{{ cve }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <p class="mb-4 text-neutral-700 dark:text-neutral-300">{{ finding.summary }}</p>
+
+      {% if finding.post_url %}
+      <a class="font-bold text-sky-600 hover:underline dark:text-sky-400" href="{{ finding.post_url | relative_url }}">Lire l'article détaillé →</a>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
