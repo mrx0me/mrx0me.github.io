@@ -65,6 +65,17 @@ return esc_url($nonce_url);
 
 La différence entre les deux versions documente le flux de données non sûr puis sa correction. Elle constitue une preuve de la cause dans le code ; elle ne prétend pas, à elle seule, démontrer l'exécution d'une charge utile dans tous les navigateurs ou toutes les configurations.
 
+## Preuve d'exploitation
+
+Pour confirmer l'exploitabilité au-delà de la lecture du code, une requête a été forgée via Burp Suite (Repeater).
+
+**Prérequis :** l'exploitation nécessite de connaître au préalable l'**ID du formulaire ciblé** (`form_id`), puisque le panneau d'options vulnérable n'est rendu que sur la page de constructeur du formulaire correspondant (`wp-admin/admin.php?page=wpforms-builder&view=fields&form_id=<ID>`).
+
+La capture montre la requête envoyée depuis Burp Repeater avec la charge utile incluse dans le paramètre, ainsi que la réponse du serveur confirmant que le payload est reflété sans échappement dans l'attribut `href`:
+
+![Requête Burp Repeater avec la charge utile XSS incluse dans le paramètre ciblant le formulaire](/assets/images/file_upload_wpform/success_exploitation.png)
+
+
 Le développeur a répondu au signalement par courriel en confirmant brièvement que le problème était corrigé :
 
 ![Réponse par courriel du développeur au rapport de vulnérabilité : « Thank you. Fixed »](/assets/images/file_upload_wpform/gmail_response.png)
