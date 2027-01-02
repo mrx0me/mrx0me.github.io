@@ -25,14 +25,14 @@ collections:
 ##
 contact_channels_section: true
 contact_channels:
-  #email: "te"
+  email: "mangenda.jephte01@gmail.com"
   github: "https://github.com/mrx0me"
   telegram: "https://t.me/mrx00me"
   # stackoverflow: "https://stackoverflow.com"
-  discord: "https://discord.com/mrx00me"
+  discord: "https://discord.com/users/879674524264697876"
   # mastodon: "https://lile.cl/"
   # threads: "https://www.threads.net/@example"
-  linkedin: "https://www.linkedin.com/in/mr0me"
+  linkedin: "https://www.linkedin.com/in/mrx0me/"
 
 ##
 # Plugins configuration
