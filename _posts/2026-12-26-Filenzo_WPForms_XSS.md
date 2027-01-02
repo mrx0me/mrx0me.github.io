@@ -1,32 +1,26 @@
 ---
 layout: post
-title: "XSS réfléchie dans File Upload For WPForms – Filenzo"
+title: "CVE-2026-161851 : quand un bouton « Fermer » ouvre la porte à une XSS"
 category: WordPress
+image: "/assets/images/cve/CVE-2026-161851.png"
 author: mr0me
 ---
 
-# XSS réfléchie dans l'extension File Upload For WPForms – Filenzo
+**Versions touchées :** antérieures à 1.1.5 (testée sur la 1.1.4). **Corrigée dans :** 1.1.5.
 
-## Résumé
+## La cible
+**File Upload For WPForms – Filenzo** est un plugin WordPress qui permet d'ajouter un champ de téléversement de fichiers aux formulaires WPForms. Il plaît pour une raison simple : il offre gratuitement une fonction normalement réservée à la version payante. Les visiteurs peuvent ainsi joindre un CV, une photo ou un PDF, et les fichiers atterrissent dans `/wp-content/uploads/wpxform-uploads/`.
 
-J'ai signalé une faille de cross-site scripting (XSS) réfléchie dans l'extension WordPress **File Upload For WPForms – Filenzo**. La méthode qui construit l'URL du lien de fermeture d'une notification réutilisait des données de la requête HTTP sans les échapper avant leur insertion dans un attribut HTML.
+Un plugin qui manipule des fichiers envoyés par des inconnus, ça donne envie d'aller voir sous le capot. Spoiler : la faille n'était pas dans l'upload, mais dans un modeste bouton « Fermer ».
 
-Le signalement a été envoyé le **26 décembre 2026 à 09:53**. La vulnérabilité concerne les versions **antérieures à 1.1.5** (dont la version `1.1.4` testée). Un correctif a été publié dans la version **1.1.5 le même jour à 13:25**. Une demande d'attribution de CVE est en attente ; aucun identifiant CVE ne doit donc être considéré comme attribué à ce stade.
+## La chasse
+J'ai téléchargé le zip depuis WordPress.org, ouvert le code dans VS Code et lancé un `Ctrl+Shift+F` (mode regex) pour trouver les données venant de la requête :
 
-## Produit et versions concernés
+```
+\$_(GET|POST|REQUEST|SERVER)
+```
 
-- Produit : File Upload For WPForms – Filenzo
-- Plateforme : WordPress, avec WPForms Lite
-- Composant : panneau d'options du champ de téléversement (`upload.php`)
-- Versions concernées : `< 1.1.5`
-- Version vulnérable testée : `1.1.4`
-- Version corrigée : `1.1.5`
-- Interaction requise : un utilisateur authentifié ayant accès au constructeur de formulaires doit afficher la page concernée
-- Statut CVE : demande d'attribution en attente
-
-## Cause
-
-La méthode `get_dismiss_admin_url()` assemble une URL à partir de `HTTP_HOST` et `REQUEST_URI` :
+Dans `upload.php` :
 
 ```php
 private function get_dismiss_admin_url() {
@@ -37,59 +31,37 @@ private function get_dismiss_admin_url() {
 }
 ```
 
-Cette valeur est ensuite insérée directement dans l'attribut `href` du lien de fermeture de la notification. Une requête HTTP spécialement construite peut ainsi injecter des caractères qui ferment l'attribut et ajoutent du HTML dans la réponse. Si cette réponse est interprétée dans un navigateur avec la session d'un utilisateur autorisé, le JavaScript injecté peut s'exécuter dans le contexte du site.
+Deux valeurs issues de la requête, recopiées sans les relire. En suivant les références de la méthode, on arrive au `href` du lien de fermeture de la notification, **sans `esc_url()`**. La porte est ouverte, et personne à l'entrée.
 
-## Preuve dans le code et correctif
+## La preuve
+Avec Burp Repeater, j'ai envoyé une requête piégée vers le constructeur de formulaires. La réponse renvoyait ma charge, non échappée, dans l'attribut `href`.
 
-Le diff du fichier `upload.php` entre le code vulnérable et le tag `1.1.5` montre la cause et le correctif. Dans l'ancienne version, `HTTP_HOST` et `REQUEST_URI` étaient concaténés directement ; l'URL retournée était ensuite placée dans l'attribut `href` de la notification sans échappement HTML adapté.
+![Burp Repeater](/assets/images/file_upload_wpform/success_exploitation.png)
 
-![Diff du correctif Filenzo 1.1.5 dans upload.php : suppression de la concaténation de l'hôte et de l'URI de la requête](/assets/images/file_upload_wpform/diff_gitlab_code.png)
+## Les limites
+La page visée est dans l'administration : il faut qu'un utilisateur autorisé la charge, et connaître le `form_id`. L'encodage des URL par les navigateurs peut aussi empêcher l'exécution. La réflexion est confirmée, pas l'exploitation dans tous les environnements.
 
-Le code corrigé construit désormais une URL d'administration à partir de paramètres contrôlés par l'application, ajoute un nonce puis échappe l'URL avant son insertion dans l'attribut :
+## Le correctif
+Signalée le 26 décembre 2026 à 09:53, corrigée à 13:25. Réponse du développeur : « Thank you. Fixed ». Court, efficace, on aime.
 
-```php
-$url = add_query_arg(
-    array(
-        'page' => 'wpforms-builder',
-        'fileupfo-ignore-field-notice' => '1',
-        'view' => 'fields',
-        'form_id' => $form_id,
-    ),
-    admin_url('admin.php')
-);
-
-$nonce_url = wp_nonce_url($url, 'fileupfo_ignore_notice');
-
-return esc_url($nonce_url);
-```
-
-La différence entre les deux versions documente le flux de données non sûr puis sa correction. Elle constitue une preuve de la cause dans le code ; elle ne prétend pas, à elle seule, démontrer l'exécution d'une charge utile dans tous les navigateurs ou toutes les configurations.
-
-## Preuve d'exploitation
-
-Pour confirmer l'exploitabilité au-delà de la lecture du code, une requête a été forgée via Burp Suite (Repeater).
-
-**Prérequis :** l'exploitation nécessite de connaître au préalable l'**ID du formulaire ciblé** (`form_id`), puisque le panneau d'options vulnérable n'est rendu que sur la page de constructeur du formulaire correspondant (`wp-admin/admin.php?page=wpforms-builder&view=fields&form_id=<ID>`).
-
-La capture montre la requête envoyée depuis Burp Repeater avec la charge utile incluse dans le paramètre, ainsi que la réponse du serveur confirmant que le payload est reflété sans échappement dans l'attribut `href`:
-
-![Requête Burp Repeater avec la charge utile XSS incluse dans le paramètre ciblant le formulaire](/assets/images/file_upload_wpform/success_exploitation.png)
+![Reponse](/assets/images/file_upload_wpform/gmail_response.png)
 
 
-Le développeur a répondu au signalement par courriel en confirmant brièvement que le problème était corrigé :
+La version 1.1.5 construit l'URL avec `add_query_arg()` et `admin_url()`, ajoute un nonce et échappe le résultat avec `esc_url()`.
 
-![Réponse par courriel du développeur au rapport de vulnérabilité : « Thank you. Fixed »](/assets/images/file_upload_wpform/gmail_response.png)
+**Moralité :** même un bouton « Fermer » peut laisser quelque chose ouvert. Mettez à jour.
 
-## Impact et limites
 
-La faille permettait à des données de requête de contrôler une valeur insérée dans un attribut HTML. L'exploitation rapportée dépend de la façon dont le serveur et les intermédiaires traitent l'URI : l'encodage standard des URL par les navigateurs peut limiter la reproductibilité. Le diff établit la cause et la correction dans le code ; la portée pratique doit être évaluée selon l'environnement concerné.
+Je vérifie que la fiche est bien en ligne avant de te donner les liens.
 
-## Chronologie
+La fiche est bien publique : elle a été publiée le 30 décembre 2026 et indique les versions 1.1.0 à 1.1.4 comme touchées, la 1.1.5 étant saine. Ajoute ce bloc à la fin de l'article :
 
-- **26 décembre 2026, 09:53** — signalement de la vulnérabilité.
-- **26 décembre 2026, 13:25** — publication du correctif dans Filenzo `1.1.5`.
-- **CVE** — attribution demandée, en attente.
+## Références
 
-## Recommandation
+- [CVE.org : CVE-2026-161851](https://www.cve.org/CVERecord?id=CVE-2026-161851)
+- [NVD (NIST) : CVE-2026-161851](https://nvd.nist.gov/vuln/detail/CVE-2026-161851)
+- [VulDB : VDB-466685](https://vuldb.com/vuln/466685)
+- [Fiche du plugin sur WordPress.org](https://wordpress.org/plugins/file-upload-for-wpforms/)
 
-Mettez à jour Filenzo vers la version **1.1.5** ou une version ultérieure. Les valeurs provenant de la requête doivent être validées selon leur usage et échappées dans leur contexte de sortie HTML, notamment lors de leur insertion dans un attribut.
+**Score VulDB :** 4.3 en CVSS 3.1 et 5.3 en CVSS 4.0 (moyen).
+

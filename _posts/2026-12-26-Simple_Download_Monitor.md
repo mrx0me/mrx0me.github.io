@@ -1,113 +1,52 @@
 ---
 layout: post
-title: "CWE-532 : journalisation sensible dans Simple Download Monitor"
+title: "CVE-2026-155200 : mon premier CVE tenait dans un fichier texte"
 category: WordPress
+image: '/assets/images/cve/CVE-2026-155200.png'
 author: mr0me
 ---
 
-# Arsenal21 Simple Download Monitor : divulgation du journal web accessible
+**Versions touchées :** jusqu'à 4.1.4. **Corrigée dans :** 4.1.5.
 
-## Résumé
+On imagine un premier CVE avec un terminal vert, trois nuits blanches et un sweat à capuche. Le mien a demandé de décompresser un zip. Le sweat est resté au placard.
 
-J'ai signalé une divulgation d'informations dans l'extension WordPress **Arsenal21 Simple Download Monitor**. Dans les versions jusqu'à la **4.1.4**, le fichier de journalisation `sdm-debug-log.txt` pouvait être écrit dans le répertoire du plugin, un emplacement généralement accessible depuis le navigateur.
+## La cible
+**Simple Download Monitor**, d'Arsenal21, est un plugin WordPress qui gère des fichiers à télécharger et suit les téléchargements. Qui dit suivi dit informations sur les visiteurs, et qui dit informations donne envie de savoir où elles finissent.
 
-La vulnérabilité a été enregistrée sous :
+## La découverte
+J'ai téléchargé le zip, je l'ai décompressé, et là, posé dans le dossier du plugin : `sdm-debug-log.txt`. Un journal à la racine d'un dossier web, c'est un journal intime oublié sur le paillasson.
 
-- **CVE** : CVE-2026-155200
-- **VulDB** : [VDB-460730](https://vuldb.com/vuln/460730)
-- **Soumission VulDB** : [Submit #1132780](https://vuldb.com/submit/1132780)
-- **CWE** : CWE-532 — *Insertion of Sensitive Information into Log File*
-- **Divulgation publique** : [Arsenal21/simple-download-monitor#149](https://github.com/Arsenal21/simple-download-monitor/issues/149)
+Restait la vraie question : **qu'est-ce qu'on écrit dedans ?** Un fichier vide ne fait pas une faille.
 
-Le fabricant a été contacté rapidement. Il a reconnu le problème et publié une version corrigée.
-
-## Produit concerné
-
-- Produit : Arsenal21 Simple Download Monitor
-- Plateforme : WordPress
-- Composant : journalisation du débogage
-- Versions concernées : `<= 4.1.4`
-- Accès requis pour l'exploitation : aucun, lorsque le fichier est encore présent et accessible
-
-## Pourquoi le fichier est sensible
-
-Le plugin peut définir le fichier de journal comme suit :
+## Suivre le fil dans VS Code
+Avec `Ctrl+Shift+F`, j'ai cherché `sdm-debug-log`, qui mène à la définition :
 
 ```php
-define(
-    'WP_SDM_LOG_FILE',
-    WP_SIMPLE_DL_MONITOR_PATH . 'sdm-debug-log.txt'
-);
+define('WP_SDM_LOG_FILE', WP_SIMPLE_DL_MONITOR_PATH . 'sdm-debug-log.txt');
 ```
 
-`WP_SIMPLE_DL_MONITOR_PATH` pointe vers un emplacement situé sous `wp-content/plugins/`. Un serveur web sert normalement les fichiers de ce répertoire. Un journal placé à cet endroit peut donc être demandé directement, par exemple :
+Puis j'ai cherché `WP_SDM_LOG_FILE` et suivi les appels qui écrivent dans ce fichier. Selon le contexte, le journal peut recevoir des adresses IP, des noms d'utilisateurs, des détails de téléchargement et des données de débogage.
 
-```text
-https://example.com/wp-content/plugins/simple-download-monitor/sdm-debug-log.txt
-```
-
-Le fichier peut contenir des informations telles que :
-
-- adresses IP ;
-- noms d'utilisateurs ;
-- détails de téléchargement ;
-- contexte de débogage ;
-- données techniques susceptibles d'aider à une nouvelle attaque.
-
-La présence d'une vérification administrateur ou d'un nonce ne protège pas directement le fichier physique sur le disque : un nonce protège l'action PHP correspondante, pas l'accès HTTP à un fichier servi directement par le serveur web.
-
-## Preuve de concept
-
-Le scénario suivant décrit les conditions de reproduction :
-
-1. Activer l'option **Debug** dans le plugin.
-2. Déclencher un téléchargement.
-3. Se déconnecter de WordPress.
-4. Demander directement `sdm-debug-log.txt`.
-
-Lorsque le serveur répond avec `200 OK` et retourne le contenu du fichier, la divulgation est confirmée :
+## La preuve
+Sur une installation de test : j'active le mode Debug, je lance un téléchargement, je me déconnecte, puis je demande le fichier.
 
 ```bash
-curl -i "https://example.com/wp-content/plugins/simple-download-monitor/sdm-debug-log.txt"
+curl -i "http://localhost/wp-content/plugins/simple-download-monitor/sdm-debug-log.txt"
 ```
 
-Un fichier créé précédemment peut également rester accessible après désactivation du mode debug. Cette persistance peut exposer des informations historiques longtemps après la dernière génération du journal.
+Un `200 OK` avec le contenu, et le journal n'a plus rien d'intime. Désactiver le mode Debug n'efface pas ce qui a déjà été écrit.
 
-## Impact
+![capture du contenu, données personnelles masquées](/assets/images/cve/CVE-2026-161851_demo.png)
 
-Cette faille permet à une personne non authentifiée de consulter des informations liées aux téléchargements et aux utilisateurs, sans passer par l'interface d'administration.
+## Le correctif
+J'ai ouvert un ticket GitHub, et l'éditeur a réagi vite. La version 4.1.5 déplace le journal dans un dossier protégé. Supprimez tout de même les anciens fichiers, et installez la **dernière version disponible** du plugin.
 
-La sensibilité dépend du contenu réellement enregistré. Dans le pire cas, les données peuvent permettre :
+**Moralité :** avant de sortir l'artillerie, ouvrez le zip et lisez la liste des fichiers.
 
-- la corrélation d'utilisateurs avec des adresses IP ;
-- le suivi d'activités de téléchargement ;
-- l'identification d'équipements ou d'environnements ;
-- la collecte d'informations facilitant une phase ultérieure d'un test d'intrusion.
+## Vérifier la CVE
+- [CVE.org](https://www.cve.org/CVERecord?id=CVE-2026-155200)
+- [NVD (NIST)](https://nvd.nist.gov/vuln/detail/CVE-2026-155200)
+- [VulDB : VDB-460730](https://vuldb.com/vuln/460730)
+- [Ticket GitHub #149](https://github.com/Arsenal21/simple-download-monitor/issues/149)
+- [Commit du correctif](https://github.com/Arsenal21/simple-download-monitor/commit/82a56eba54b976b3ff1765d0fdf0693a7194d012)
 
-La configuration affectée doit être considérée comme exposée tant que le fichier existe dans un emplacement web accessible.
-
-## Correction recommandée
-
-Les mesures suivantes peuvent empêcher l'accès direct aux journaux :
-
-- déplacer les logs hors du répertoire public du plugin, par exemple dans `wp-content/uploads/sdm-logs/` ;
-- protéger le dossier par `.htaccess` ou par une configuration équivalente du serveur ;
-- bloquer les fichiers `.txt` et `.log` placés dans le répertoire du plugin ;
-- remplacer le nom du fichier fixe par un nom moins prévisible, sans considérer l'obscurité comme une mesure suffisante ;
-- supprimer les anciens fichiers lors de la désactivation ou de la mise à niveau ;
-- éviter d'enregistrer des identifiants, adresses IP ou autres données personnelles sans nécessité.
-
-Il est recommandé de mettre à jour le plugin dès que la version corrective est disponible, puis de supprimer les anciens fichiers `sdm-debug-log.txt` déjà présents.
-
-## Réponse du fournisseur
-
-Le mainteneur a confirmé avoir reçu le signalement et a publié une mise à jour correcte. L'avis de VulDB indique que le fournisseur a été contacté rapidement, a répondu professionnellement et a livré rapidement une version corrigée.
-
-Les détails officiels peuvent évoluer lors de la publication finale de la CVE. La CVE peut prendre jusqu'à 24 heures pour apparaître sur les flux cve.org et NVD.
-
-## Références
-
-- [Divulgation GitHub](https://github.com/Arsenal21/simple-download-monitor/issues/149)
-- [VulDB — VDB-460730](https://vuldb.com/vuln/460730)
-- [Soumission VulDB — #1132780](https://vuldb.com/submit/1132780)
-- [CWE-532](https://cwe.mitre.org/data/definitions/532.html)
